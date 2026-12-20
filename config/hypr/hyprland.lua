@@ -20,6 +20,93 @@
 
 local colors = dofile(os.getenv("HOME") .. "/.cache/wal/colors.lua")
 
+-- Corner rounding, persisted in ~/.cache/hyprland/corners. This is the
+-- single source of truth: the settings panel toggle writes it and applies
+-- it live with hyprctl, and this read picks it up on every Hyprland
+-- reload or rebuild. The file holds just the value: 0 for square, 10
+-- for rounded. Defaults to rounded when the file is missing or invalid.
+local cornerRounding = 10
+do
+	local f = io.open(os.getenv("HOME") .. "/.cache/hyprland/corners", "r")
+	if f then
+		local v = tonumber(f:read("*l"))
+		if v then
+			cornerRounding = v
+		end
+		f:close()
+	end
+end
+
+-- Window animations, persisted in ~/.cache/hyprland/animations. Same
+-- pattern as corner rounding: the settings panel toggle writes it and
+-- applies it live with hyprctl, and this read picks it up on every
+-- Hyprland reload or rebuild. The file holds just the value: 1 for on,
+-- 0 for off. Defaults to on when the file is missing or invalid.
+local animationsEnabled = true
+do
+	local f = io.open(os.getenv("HOME") .. "/.cache/hyprland/animations", "r")
+	if f then
+		local v = tonumber(f:read("*l"))
+		if v ~= nil then
+			animationsEnabled = v ~= 0
+		end
+		f:close()
+	end
+end
+
+-- Window border width, persisted in ~/.cache/hyprland/border-size. Same
+-- pattern as corner rounding: the settings panel stepper writes it and
+-- applies it live with hyprctl, and this read picks it up on every
+-- Hyprland reload or rebuild. The file holds just the value in pixels,
+-- 0-5. Defaults to 2 when the file is missing or invalid.
+local borderSize = 2
+do
+	local f = io.open(os.getenv("HOME") .. "/.cache/hyprland/border-size", "r")
+	if f then
+		local v = tonumber(f:read("*l"))
+		if v ~= nil and v >= 0 and v <= 5 then
+			borderSize = math.floor(v)
+		end
+		f:close()
+	end
+end
+
+-- Animated gradient window borders, persisted in
+-- ~/.cache/hyprland/border-animation. Same pattern as the animations
+-- toggle: the settings panel toggle writes it and applies it live with
+-- hyprctl, and this read picks it up on every Hyprland reload or
+-- rebuild. The file holds just the value: 1 for the animated gradient
+-- (color4 + color5, 45deg), 0 for the solid theme accent (color4).
+-- Defaults to on when the file is missing or invalid.
+local borderAnimationEnabled = true
+do
+	local f = io.open(os.getenv("HOME") .. "/.cache/hyprland/border-animation", "r")
+	if f then
+		local v = tonumber(f:read("*l"))
+		if v ~= nil then
+			borderAnimationEnabled = v ~= 0
+		end
+		f:close()
+	end
+end
+
+-- Active border style, chosen by the border animation setting above.
+local activeBorder
+local nogroupBorderActive
+if borderAnimationEnabled then
+	activeBorder = {
+		colors = { "rgba(" .. colors.color4:sub(2) .. "ee)", "rgba(" .. colors.color5:sub(2) .. "ee)" },
+		angle = 45,
+	}
+	nogroupBorderActive = {
+		colors = { "rgba(" .. colors.color4:sub(2) .. "ee)", "rgba(" .. colors.color5:sub(2) .. "ee)" },
+		angle = 45,
+	}
+else
+	activeBorder = "rgba(" .. colors.color4:sub(2) .. "ee)"
+	nogroupBorderActive = "rgba(" .. colors.color4:sub(2) .. "ee)"
+end
+
 ------------------
 ---- MONITORS ----
 ------------------
@@ -38,7 +125,7 @@ hl.monitor({
 
 -- Set programs that you use
 local terminal = "kitty"
-local browser = "firefox"
+local browser = "vivaldi"
 local menu = "hyprlauncher"
 local fileManager = "nautilus"
 
@@ -49,29 +136,17 @@ local fileManager = "nautilus"
 hl.on("hyprland.start", function()
 	hl.exec_cmd("hyprpolkitagent")
 	hl.exec_cmd("quickshell")
-	hl.exec_cmd("hyprpaper")
+	hl.exec_cmd("awww-daemon")
 	hl.exec_cmd("mako")
 	hl.exec_cmd("swayosd-server")
 	hl.exec_cmd("kdeconnectd")
 	hl.exec_cmd("pypr")
 	hl.exec_cmd("restore-wallpaper")
-	-- Pre-warm Firefox so Super+F opens a window on an already-running
-	-- process instead of paying a full cold start. Firefox's own remoting
-	-- protocol makes opening a window on an already-running instance
-	-- near-instant (~40ms measured) vs a cold launch. Hidden on its own
-	-- special workspace by the hide-firefox-prewarm window rule below, so
-	-- it never visibly appears at login.
-	--
-	-- Uses a local file with a unique title instead of about:blank: every
-	-- freshly-opened window (including real ones from Super+F) briefly
-	-- shows the title "Mozilla Firefox" before its content loads, so
-	-- matching on that generic title hid every new window, not just this
-	-- one.
-	hl.exec_cmd("firefox --new-window file://" .. os.getenv("HOME") .. "/.config/hypr/firefox-prewarm.html")
-	-- Pre-warm the messages/zoho/outlook scratchpads (see
-	-- scripts/prewarm-scratchpads for why this isn't just `lazy = false`
-	-- in pypr's own config).
-	hl.exec_cmd("prewarm-scratchpads")
+	-- restore-theme re-applies the pinned theme (or Graphite, the
+	-- default, if none is pinned) on top of whatever restore-wallpaper
+	-- just did, since restore-wallpaper only re-sets the wallpaper
+	-- image and doesn't touch pywal colors.
+	hl.exec_cmd("restore-theme")
 	hl.exec_cmd("pywalfox start")
 	-- Wireplumber restores the last volume on its own; force it back to 0 on login.
 	hl.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 0%")
@@ -113,23 +188,17 @@ hl.config({
 		gaps_in = 5,
 		gaps_out = 20,
 
-		border_size = 2,
+		border_size = borderSize,
 
 		col = {
-			active_border = {
-				colors = { "rgba(" .. colors.color4:sub(2) .. "ee)", "rgba(" .. colors.color5:sub(2) .. "ee)" },
-				angle = 45,
-			},
+			active_border = activeBorder,
 			inactive_border = "rgba(" .. colors.color8:sub(2) .. "aa)",
 
 			-- Pyprland denies grouping on scratchpad windows, which makes
 			-- Hyprland render them with col.nogroup_border(_active) instead of
 			-- the normal active/inactive border. Mirror those here so
 			-- scratchpads (kitty-dropterm, etc.) still match the pywal theme.
-			nogroup_border_active = {
-				colors = { "rgba(" .. colors.color4:sub(2) .. "ee)", "rgba(" .. colors.color5:sub(2) .. "ee)" },
-				angle = 45,
-			},
+			nogroup_border_active = nogroupBorderActive,
 			nogroup_border = "rgba(" .. colors.color8:sub(2) .. "aa)",
 		},
 
@@ -143,7 +212,7 @@ hl.config({
 	},
 
 	decoration = {
-		rounding = 10,
+		rounding = cornerRounding,
 		rounding_power = 2,
 
 		-- Change transparency of focused and unfocused windows
@@ -171,19 +240,20 @@ hl.config({
 	},
 
 	animations = {
-		enabled = true,
+		enabled = animationsEnabled,
 	},
 })
 
--- Disable animations for Brave Pyprland scratchpads
+-- Disable animations for Vivaldi Pyprland scratchpads
 hl.window_rule({
 	name = "no-animation-brave-scratchpads",
 	match = {
-		class = "^brave-.*-Default$",
+		class = "^vivaldi-.*-Default$",
 	},
   float = true,
 	no_anim = true,
 })
+
 
 -- Disable animations for terminal Pyprland scratchpads
 hl.window_rule({
@@ -194,57 +264,34 @@ hl.window_rule({
 	no_anim = true,
 })
 
--- Hide the Firefox pre-warm window (see the firefox exec_cmd above) on its
--- own special workspace so it never visibly appears. Matches on the
--- unique title from firefox-prewarm.html, NOT the generic "Mozilla
--- Firefox" every fresh window briefly shows before its content loads -
--- matching that generic title hid every new window opened via Super+F
--- too, not just this one.
-hl.window_rule({
-	name = "hide-firefox-prewarm",
-	match = {
-		class = "^firefox$",
-		title = "^__firefox_prewarm__ — Mozilla Firefox$",
-	},
-	workspace = "special:firefox-prewarm silent",
-	no_anim = true,
-})
-
--- Default curves and animations
-hl.curve("easeOutQuint", { type = "bezier", points = { { 0.23, 1 }, { 0.32, 1 } } })
-hl.curve("easeInOutCubic", { type = "bezier", points = { { 0.65, 0.05 }, { 0.36, 1 } } })
+-- Polished minimal animations: one smooth ease out bezier for motion,
+-- linear for fades, no springs. Everything is fast and subtle, nothing
+-- bouncy or slow. Speeds sit around 5 to 7 so windows, workspaces and
+-- panels all feel equally quick. The on off toggle still works on top
+-- of this through animations.enabled in the config above.
+hl.curve("smooth", { type = "bezier", points = { { 0.22, 1 }, { 0.36, 1 } } })
 hl.curve("linear", { type = "bezier", points = { { 0, 0 }, { 1, 1 } } })
-hl.curve("almostLinear", { type = "bezier", points = { { 0.5, 0.5 }, { 0.75, 1 } } })
-hl.curve("quick", { type = "bezier", points = { { 0.15, 0 }, { 0.1, 1 } } })
 
--- Default springs
-hl.curve("easy", { type = "spring", mass = 1, stiffness = 71.2633, dampening = 15.8273644 })
-
-hl.animation({ leaf = "global", enabled = true, speed = 10, bezier = "default" })
-hl.animation({ leaf = "border", enabled = true, speed = 5.39, bezier = "easeOutQuint" })
-hl.animation({ leaf = "windows", enabled = true, speed = 4.79, spring = "easy" })
-hl.animation({ leaf = "windowsIn", enabled = true, speed = 4.1, spring = "easy", style = "popin 87%" })
-hl.animation({ leaf = "windowsOut", enabled = true, speed = 1.49, bezier = "linear", style = "popin 87%" })
-hl.animation({ leaf = "fadeIn", enabled = true, speed = 1.73, bezier = "almostLinear" })
-hl.animation({ leaf = "fadeOut", enabled = true, speed = 1.46, bezier = "almostLinear" })
-hl.animation({ leaf = "fade", enabled = true, speed = 3.03, bezier = "quick" })
-hl.animation({ leaf = "layers", enabled = true, speed = 3.81, bezier = "easeOutQuint" })
-hl.animation({ leaf = "layersIn", enabled = true, speed = 4, bezier = "easeOutQuint", style = "fade" })
-hl.animation({ leaf = "layersOut", enabled = true, speed = 1.5, bezier = "linear", style = "fade" })
-hl.animation({ leaf = "fadeLayersIn", enabled = true, speed = 1.79, bezier = "almostLinear" })
-hl.animation({ leaf = "fadeLayersOut", enabled = true, speed = 1.39, bezier = "almostLinear" })
-hl.animation({ leaf = "workspaces", enabled = true, speed = 1.94, bezier = "almostLinear", style = "fade" })
-hl.animation({ leaf = "workspacesIn", enabled = true, speed = 1.21, bezier = "almostLinear", style = "fade" })
-hl.animation({ leaf = "workspacesOut", enabled = true, speed = 1.94, bezier = "almostLinear", style = "fade" })
-hl.animation({ leaf = "zoomFactor", enabled = true, speed = 7, bezier = "quick" })
+hl.animation({ leaf = "global", enabled = true, speed = 10, bezier = "smooth" })
+hl.animation({ leaf = "border", enabled = true, speed = 6, bezier = "smooth" })
+hl.animation({ leaf = "windows", enabled = true, speed = 6, bezier = "smooth" })
+hl.animation({ leaf = "windowsIn", enabled = true, speed = 5, bezier = "smooth", style = "popin 90%" })
+hl.animation({ leaf = "windowsOut", enabled = true, speed = 6, bezier = "smooth", style = "popin 90%" })
+hl.animation({ leaf = "fade", enabled = true, speed = 7, bezier = "linear" })
+hl.animation({ leaf = "fadeIn", enabled = true, speed = 5, bezier = "linear" })
+hl.animation({ leaf = "fadeOut", enabled = true, speed = 5, bezier = "linear" })
+hl.animation({ leaf = "layers", enabled = true, speed = 5, bezier = "smooth" })
+hl.animation({ leaf = "layersIn", enabled = true, speed = 5, bezier = "smooth", style = "fade" })
+hl.animation({ leaf = "layersOut", enabled = true, speed = 5, bezier = "smooth", style = "fade" })
+hl.animation({ leaf = "fadeLayersIn", enabled = true, speed = 5, bezier = "linear" })
+hl.animation({ leaf = "fadeLayersOut", enabled = true, speed = 5, bezier = "linear" })
+hl.animation({ leaf = "workspaces", enabled = true, speed = 5, bezier = "smooth", style = "slidefade" })
+hl.animation({ leaf = "workspacesIn", enabled = true, speed = 5, bezier = "smooth", style = "fade" })
+hl.animation({ leaf = "workspacesOut", enabled = true, speed = 5, bezier = "smooth", style = "fade" })
+hl.animation({ leaf = "zoomFactor", enabled = true, speed = 7, bezier = "smooth" })
 
 -- "Smart gaps" / "No gaps when only"
 -- uncomment all if you wish to use that.
-
-hl.window_rule({
-	match = { class = "firefox" },
-	opacity = "1.0 override 1 override 0.8 override",
-})
 
 hl.workspace_rule({ workspace = "w[tv1]", gaps_out = 0, gaps_in = 0 })
 hl.workspace_rule({ workspace = "f[1]", gaps_out = 0, gaps_in = 0 })
@@ -406,21 +453,29 @@ hl.bind(mainMod .. " + Space", hl.dsp.exec_cmd("pypr toggle term"))
 hl.bind(mainMod .. " + ALT + Space", hl.dsp.exec_cmd("pypr toggle term2"))
 
 hl.bind(mainMod .. " + G", hl.dsp.exec_cmd("pypr toggle claude"))
-hl.bind(mainMod .. " + ALT + N", hl.dsp.exec_cmd("pypr toggle homeassistant"))
 
 hl.bind(mainMod .. " + M", hl.dsp.exec_cmd("pypr toggle zoho"))
 hl.bind(mainMod .. " + ALT + M", hl.dsp.exec_cmd("pypr toggle outlook"))
 
-hl.bind(mainMod .. " + N", hl.dsp.exec_cmd("pypr toggle todo"))
-hl.bind(mainMod .. " + C", hl.dsp.exec_cmd("pypr toggle calendar"))
+hl.bind(mainMod .. " + N", hl.dsp.exec_cmd("quickshell ipc call todoist toggle"))
+hl.bind(mainMod .. " + ALT + N", hl.dsp.exec_cmd("quickshell ipc call todoist-fullscreen toggle"))
+hl.bind(mainMod .. " + C", hl.dsp.exec_cmd("quickshell ipc call calendar toggle"))
+hl.bind(mainMod .. " + ALT + C", hl.dsp.exec_cmd("quickshell ipc call calendar-fullscreen toggle"))
 hl.bind(mainMod .. " + P", hl.dsp.exec_cmd("pypr toggle messages"))
-hl.bind(mainMod .. " + ALT + V", hl.dsp.exec_cmd("pypr toggle t3"))
+-- New quickshell SMS panel, kept on its own bind alongside the kdeconnect-sms
+-- scratchpad above so both can be compared before SUPER+P is ever repointed.
+hl.bind(mainMod .. " + ALT + P", hl.dsp.exec_cmd("quickshell ipc call sms toggle"))
+hl.bind(mainMod .. " + D", hl.dsp.exec_cmd("pypr toggle dashboard"))
+hl.bind(mainMod .. " + V", hl.dsp.exec_cmd("pypr toggle muse"))
+hl.bind(mainMod .. " + U", hl.dsp.exec_cmd("pypr toggle weave"))
+hl.bind(mainMod .. " + H", hl.dsp.exec_cmd("quickshell ipc call sidepanel toggle"))
+hl.bind(mainMod .. " + ALT + S", hl.dsp.exec_cmd("quickshell ipc call settingspanel toggle"))
 
 hl.bind(mainMod .. " + B", hl.dsp.exec_cmd("quickshell ipc call bar toggle"))
-hl.bind(mainMod .. " + ALT + B", hl.dsp.exec_cmd("quickshell ipc call barBottom toggle"))
 
 -- Example binds, see https://wiki.hypr.land/Configuring/Basics/Binds/ for more
 hl.bind(mainMod .. " + Return", hl.dsp.exec_cmd(terminal))
+hl.bind(mainMod .. " + ALT + Return", hl.dsp.exec_cmd("vivaldi"))
 hl.bind(mainMod .. " + Backspace", hl.dsp.window.close())
 hl.bind(
 	mainMod .. " + Q",
@@ -430,7 +485,7 @@ hl.bind(
 hl.bind(mainMod .. " + ALT + Q", hl.dsp.exec_cmd("test -x ~/.local/bin/enter-server-mode && ~/.local/bin/enter-server-mode"))
 hl.bind(mainMod .. " + W", hl.dsp.exec_cmd("quickshell ipc call wallpaper toggle"))
 hl.bind(mainMod .. " + ALT + W", hl.dsp.exec_cmd("random-wallpaper"))
-hl.bind(mainMod .. " + F", hl.dsp.exec_cmd(browser))
+hl.bind(mainMod .. " + ALT + T", hl.dsp.exec_cmd("quickshell ipc call theme toggle"))
 hl.bind(mainMod .. " + SHIFT + F", hl.dsp.exec_cmd(browser .. " https://uc.instructure.com/"))
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileManager))
 hl.bind(mainMod .. " + Tab", hl.dsp.window.float({ action = "toggle" }))

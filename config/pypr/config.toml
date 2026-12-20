@@ -53,23 +53,6 @@ animation = ""
 process_tracking = false
 lazy = true
 
-[scratchpads.todo]
-command = "kitty --class kitty-todo -e $HOME/.dotfiles/scripts/todo tui"
-class = "kitty-todo"
-size = "92% 88%"
-position = "4% 40px"
-animation = ""
-lazy = false
-
-[scratchpads.calendar]
-command = "vivaldi --app=https://calendar.google.com"
-class = "vivaldi-calendar.google.com__-Default"
-size = "92% 92%"
-position = "4% 40px"
-animation = ""
-process_tracking = false
-lazy = true
-
 [scratchpads.messages]
 command = "vivaldi --app=https://messages.google.com/web/conversations"
 class = "vivaldi-messages.google.com__web_conversations-Default"
@@ -82,6 +65,24 @@ lazy = true
 [scratchpads.t3]
 command = "brave --app=http://100.124.77.118:3773"
 class = "brave-100.124.77.118__-Default"
+size = "92% 92%"
+position = "4% 40px"
+animation = ""
+process_tracking = false
+lazy = true
+
+[scratchpads.calendar]
+command = "vivaldi --app=https://loom.rileyboughner.dev/calendar#calendar"
+class = "vivaldi-loom.rileyboughner.dev__calendar-Default"
+size = "92% 92%"
+position = "4% 40px"
+animation = ""
+process_tracking = false
+lazy = true
+
+[scratchpads.todos]
+command = "vivaldi --app=https://loom.rileyboughner.dev/tasks#tasks"
+class = "vivaldi-loom.rileyboughner.dev__tasks-Default"
 size = "92% 92%"
 position = "4% 40px"
 animation = ""
